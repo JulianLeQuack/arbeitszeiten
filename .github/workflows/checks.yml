@@ -1,0 +1,36 @@
+name: Checks
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Check template files
+        run: |
+          for file in AGENTS.md CLAUDE.md PROJECT.md SPEC.md scripts/check.sh \
+              .github/ISSUE_TEMPLATE/{feature,bug}.yml .github/pull_request_template.md; do
+            test -s "$file" || exit 1
+          done
+          bash -n scripts/check.sh
+      - name: Verify acceptance plan and run project checks
+        # Only the original template has no application to test.
+        if: github.repository_id != '1502024588'
+        run: |
+          if grep -q 'SPEC_PENDING' SPEC.md; then
+            echo "::error::SPEC.md zuerst ausfüllen und freigeben."
+            exit 1
+          fi
+          bash scripts/check.sh
