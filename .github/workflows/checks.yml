@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,6 +25,11 @@ jobs:
             test -s "$file" || exit 1
           done
           bash -n scripts/check.sh
+      - name: Use JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
+          sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
       - name: Verify acceptance plan and run project checks
         # Only the original template has no application to test.
         if: github.repository_id != '1502024588'

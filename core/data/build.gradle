@@ -1,0 +1,20 @@
+plugins {
+    alias(libs.plugins.library)
+    alias(libs.plugins.ksp)
+}
+android {
+    namespace = 'de.arbeitszeiten.data'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig { minSdk = 26 }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+    testOptions.unitTests.includeAndroidResources = true
+}
+dependencies {
+    api project(':core:domain')
+    implementation libs.room
+    ksp libs.roomCompiler
+    implementation libs.prefs
+    api libs.document
+    testImplementation libs.junit
+    testImplementation libs.robolectric
+}

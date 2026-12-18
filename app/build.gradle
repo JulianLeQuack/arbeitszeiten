@@ -1,0 +1,35 @@
+plugins {
+    alias(libs.plugins.application)
+    alias(libs.plugins.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.hilt)
+}
+android {
+    namespace = 'de.arbeitszeiten'
+    compileSdk { version = release(37) { minorApiLevel = 2 } }
+    defaultConfig {
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 1
+        versionName = '1.0'
+    }
+    compileOptions { sourceCompatibility = JavaVersion.VERSION_21; targetCompatibility = JavaVersion.VERSION_21 }
+    buildFeatures { compose = true; buildConfig = true }
+    testOptions.unitTests.includeAndroidResources = true
+}
+dependencies {
+    implementation project(':core:data')
+    implementation platform(libs.bom)
+    implementation libs.material
+    implementation libs.activity
+    implementation libs.viewmodel
+    implementation libs.biometric
+    implementation libs.glance
+    implementation libs.work
+    implementation libs.hilt
+    ksp libs.hiltCompiler
+    testImplementation libs.junit
+    testImplementation libs.robolectric
+    testImplementation libs.uiTest
+    debugImplementation libs.testHost
+}

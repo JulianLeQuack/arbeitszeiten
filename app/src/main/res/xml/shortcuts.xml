@@ -1,0 +1,11 @@
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="enter" android:shortcutShortLabel="@string/enter">
+        <intent android:action="de.arbeitszeiten.enter" android:targetPackage="de.arbeitszeiten" android:targetClass="de.arbeitszeiten.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="exit" android:shortcutShortLabel="@string/exit">
+        <intent android:action="de.arbeitszeiten.exit" android:targetPackage="de.arbeitszeiten" android:targetClass="de.arbeitszeiten.MainActivity"/>
+    </shortcut>
+    <shortcut android:shortcutId="edit" android:shortcutShortLabel="@string/edit">
+        <intent android:action="de.arbeitszeiten.edit" android:targetPackage="de.arbeitszeiten" android:targetClass="de.arbeitszeiten.MainActivity"/>
+    </shortcut>
+</shortcuts>
