@@ -29,7 +29,6 @@ jobs:
         run: |
           echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
-          sdkmanager "platforms;android-37.2" "build-tools;36.0.0"
       - name: Verify acceptance plan and run project checks
         # Only the original template has no application to test.
         if: github.repository_id != '1502024588'
