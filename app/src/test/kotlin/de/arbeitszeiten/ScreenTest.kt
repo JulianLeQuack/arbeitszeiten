@@ -26,7 +26,7 @@ class ScreenTest {
     @Test fun A10_A21_A54() {
         val ctx=RuntimeEnvironment.getApplication()
         Shadows.shadowOf(ctx.getSystemService(NotificationManager::class.java)!!).setNotificationsEnabled(false)
-        Shadows.shadowOf(ctx.getSystemService(AlarmManager::class.java)!!).setCanScheduleExactAlarms(false)
+        org.robolectric.shadows.ShadowAlarmManager.setCanScheduleExactAlarms(false)
         ui.setContent { MaterialTheme { Today(book.stamp(clock,"Ohne"),clock.minute(),false,{},{},{}) } }
         for(text in listOf("Soll erreicht um 14:45","Spätestens gehen um 17:45","Warnungen können sich verspäten","Benachrichtigungen einstellen"))
             ui.onNodeWithText(text).performScrollTo().assertIsDisplayed()
@@ -74,7 +74,7 @@ class ScreenTest {
     }
     @Test fun A57() {
         val ctx=RuntimeEnvironment.getApplication()
-        val permissions=ctx.packageManager.getPackageInfo(ctx.packageName,PackageManager.GET_PERMISSIONS).requestedPermissions
+        val permissions=ctx.packageManager.getPackageInfo(ctx.packageName,PackageManager.GET_PERMISSIONS).requestedPermissions.orEmpty()
         assertFalse(Manifest.permission.INTERNET in permissions)
         assertTrue(Manifest.permission.NFC in permissions)
     }
