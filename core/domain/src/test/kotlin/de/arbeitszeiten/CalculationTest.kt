@@ -206,4 +206,75 @@ class CalculationTest {
             Badge.learn("A", byteArrayOf(1), byteArrayOf(2))
         }
     }
+
+    private fun at(date: String, time: String) =
+        Clock.fixed(Instant.parse("${date}T$time:00Z"), ZoneOffset.UTC)
+
+    @Test
+    fun B1_vergessenes_Ausstempeln_braucht_Rueckfrage() {
+        val entered = b.stamp(at("2026-12-22", "05:00"), "PIN")
+        val next = "2026-12-23T07:00Z"
+        assertTrue(entered.stale(next))
+        assertFalse(entered.stale("2026-12-22T12:00Z"))
+        assertThrows(IllegalStateException::class.java) {
+            entered.stamp(at("2026-12-23", "07:00"), "PIN")
+        }
+        // Nach 16 Std. am selben Tag ebenfalls
+        assertTrue(entered.stale("2026-12-22T21:01Z"))
+        assertFalse(entered.stale("2026-12-22T20:59Z"))
+        // Nach geklärter Gehzeit ist Stempeln wieder möglich
+        val fixed =
+            entered.edit(
+                "2026-12-22".date(),
+                Day(pairs = listOf(Span("2026-12-22T05:00Z", "2026-12-22T12:45Z"))),
+                next,
+            )
+        assertFalse(fixed.stale(next))
+        assertNotNull(fixed.stamp(at("2026-12-23", "07:00"), "PIN").active)
+    }
+
+    @Test
+    fun B2_Saldo_zieht_Tagessoll_erst_nach_Beginn_ab() {
+        val monday = "2026-12-21".date()
+        val book = Book(Options("2026-12-14"), days = emptyMap())
+        val worked =
+            (14..18).fold(book) { acc, day ->
+                val date = "2026-12-$day".date()
+                acc.edit(
+                    date,
+                    Day(pairs = listOf(Span("${date}T07:00Z", "${date}T15:00Z"))),
+                    "2026-12-21T07:00Z",
+                )
+            }
+        val morning = "2026-12-21T07:30Z"
+        val before = worked.balance(monday.minusDays(1), morning)
+        assertEquals(before, worked.balance(monday, morning))
+        assertFalse(worked.counts(monday, morning))
+        val started = worked.stamp(at("2026-12-21", "07:30"), "PIN")
+        assertEquals(before + (0 - 420), started.balance(monday, "2026-12-21T07:30Z"))
+        // Am nächsten Tag zählt der leere Tag voll
+        assertTrue(worked.counts(monday, "2026-12-22T07:00Z"))
+        assertTrue(worked.empty(monday, "2026-12-22T07:00Z"))
+        assertFalse(worked.empty(monday, morning))
+    }
+
+    @Test
+    fun B7_Protokoll_lesbar_und_nur_fuer_vergangene_Tage() {
+        val live = b.stamp(at("2026-12-14", "05:00"), "PIN")
+        assertTrue(live.day(d).history.isEmpty())
+        val edited =
+            live.edit(d, live.day(d).copy(pairs = listOf(span("05:00", "12:45"))), "2026-12-18T10:00Z")
+        val log = edited.day(d).history.single()
+        assertEquals("Vor Ort · Arbeitszeit 05:00–offen", log.old)
+        assertEquals("Vor Ort · Arbeitszeit 05:00–12:45", log.new)
+    }
+
+    @Test
+    fun B11_Grenzwarnung_nur_solange_eingestempelt() {
+        val open = b.stamp(at("2026-12-14", "07:45"), "PIN")
+        assertTrue(open.result(d, "2026-12-14T18:45Z").warnings.any { it.endsWith("erreicht") })
+        val closed =
+            open.edit(d, open.day(d).copy(pairs = listOf(Span("2026-12-14T07:45Z", "2026-12-14T18:32Z"))), "2026-12-14T18:32Z")
+        assertTrue(closed.result(d, "2026-12-14T18:45Z").warnings.none { it.endsWith("erreicht") })
+    }
 }

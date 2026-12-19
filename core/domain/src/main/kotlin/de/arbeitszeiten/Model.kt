@@ -146,6 +146,26 @@ data class Day(
     val open
         get() = pairs.lastOrNull()?.takeIf { it.end == null }
 
+    /** Lesbare Kurzfassung für das Änderungsprotokoll. */
+    fun describe(): String = buildList {
+            add(if (absence.isEmpty()) location else absence + if (half) " (halb)" else "")
+            fun list(spans: List<Span>) =
+                spans.joinToString(", ") {
+                    val end = it.end?.time()
+                    it.start.time().hm() +
+                        "–" +
+                        (end?.let { e ->
+                            e.hm() + if (e.toLocalDate() > it.start.time().toLocalDate()) "+1" else ""
+                        } ?: "offen")
+                }
+            if (pairs.isNotEmpty()) add("Arbeitszeit " + list(pairs))
+            if (breaks.isNotEmpty()) add("Pausen " + list(breaks))
+            override?.let { add("Pause $it Min.") }
+            if (adjustment != 0) add("Korrektur ${adjustment.signed()} ($reason)")
+            if (note.isNotEmpty()) add("Notiz: $note")
+        }
+        .joinToString(" · ")
+
     fun validate(date: LocalDate, now: String) {
         require(location in locations && (absence.isEmpty() || absence in absences))
         require(override == null || override in 0..1440)
@@ -235,19 +255,31 @@ data class Book(
     val active
         get() = days.entries.firstOrNull { it.value.open != null }?.key?.date()
 
-    fun edit(d: LocalDate, value: Day, at: String): Book {
+    /** Offenes Paar länger als 16 Std.: Die Gehzeit muss erst geklärt werden (Nachtschichten bleiben möglich). */
+    fun stale(now: String): Boolean {
+        val open = active?.let { day(it).open } ?: return false
+        return open.length(now) > 960
+    }
+
+    fun edit(
+        d: LocalDate,
+        value: Day,
+        at: String,
+        log: Boolean = d < at.time().toLocalDate(),
+    ): Book {
         value.validate(d, at)
         val old = day(d)
-        val log =
-            if (old.copy(history = emptyList()) == value.copy(history = emptyList())) old.history
+        val history =
+            if (!log || old.copy(history = emptyList()) == value.copy(history = emptyList()))
+                old.history
             else
                 old.history +
                     Change(
                         at,
-                        old.copy(history = emptyList()).toString(),
-                        value.copy(history = emptyList()).toString(),
+                        old.describe(),
+                        value.describe(),
                     )
-        val changed = days + (d.toString() to value.copy(history = log))
+        val changed = days + (d.toString() to value.copy(history = history))
         require(changed.values.count { it.open != null } <= 1) { "Bereits eingestempelt" }
         val ordered = changed.toSortedMap().values.flatMap { it.pairs }
         require(
@@ -261,6 +293,7 @@ data class Book(
     fun stamp(clock: Clock, via: String, home: Boolean = options.home): Book {
         val tap = clock.millis()
         if (options.lastTap?.let { tap - it in 0..59999 } == true) return this
+        check(!stale(clock.minute())) { "Gehzeit vergessen · bitte zuerst die Gehzeit klären" }
         val d = active ?: LocalDate.now(clock)
         val day = day(d)
         val open = day.open
