@@ -108,8 +108,10 @@ suspend fun Context.refresh(
                 if (open == null) "Ausgestempelt"
                 else "Eingestempelt seit ${open.start.time().hm()}"
             val detail =
-                "Netto ${result.net.hours()} · Saldo ${b.balance(today,now).signed()}" +
-                    if (open != null) " · Spätestens gehen um ${result.deadline?.hm()}" else ""
+                if (b.stale(now)) "Gehzeit vergessen · bitte prüfen"
+                else
+                    "Netto ${result.net.hours()} · Saldo ${b.balance(today,now).signed()}" +
+                        if (open != null) " · Spätestens gehen um ${result.deadline?.hm()}" else ""
             mgr.notify(
                 1,
                 Notification.Builder(this@refresh, "status")
@@ -150,8 +152,8 @@ suspend fun Context.refresh(
                     i to
                         (time.toInstant() to
                             when (i) {
-                                0 -> "Noch ${r.early} Min. bis zur Grenze"
-                                1 -> "Noch ${r.late} Min. bis zur Grenze"
+                                0 -> "Noch ${r.early} Min. bis zur Grenze (${result.deadline?.hm()})"
+                                1 -> "Noch ${r.late} Min. bis zur Grenze (${result.deadline?.hm()})"
                                 else -> "${r.limit.hours()} erreicht"
                             })
                 }

@@ -102,6 +102,24 @@ class ScreenTest {
     }
 
     @Test
+    fun B6_Bestaetigungsart_bleibt_beim_Ergaenzen_der_Gehzeit() {
+        val early = Clock.fixed(Instant.parse("2026-12-14T05:00:00Z"), ZoneOffset.UTC)
+        val open = book.stamp(early, "PIN")
+        var result: Book? = null
+        ui.setContent { MaterialTheme { Editor(open, d, now, {}, { result = it }) } }
+        ui.onNodeWithText("Arbeitszeiten · 07:00-16:00")
+            .performScrollTo()
+            .performTextReplacement("05:00-12:45")
+        ui.onNodeWithText("Speichern").performScrollTo().performClick()
+        ui.runOnIdle {
+            val span = result!!.day(d).pairs.single()
+            assertEquals("PIN", span.via)
+            assertEquals("Manuell", span.exitVia)
+            assertNull(result!!.active)
+        }
+    }
+
+    @Test
     fun A57() {
         val ctx = RuntimeEnvironment.getApplication()
         val permissions =

@@ -17,6 +17,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.*
 import androidx.lifecycle.viewmodel.compose.viewModel
 import java.time.*
@@ -62,10 +63,11 @@ fun Field(label: String, value: String, change: (String) -> Unit) {
 }
 
 @Composable
-fun Confirm(title: String, close: () -> Unit, yes: () -> Unit) {
+fun Confirm(title: String, close: () -> Unit, text: String? = null, yes: () -> Unit) {
     AlertDialog(
         onDismissRequest = close,
         title = { Text(title) },
+        text = text?.let { { Text(it) } },
         confirmButton = {
             Button(onClick = yes) { Text("Bestätigen") }
         },
@@ -108,17 +110,35 @@ fun Root(activity: MainActivity, vm: Model = viewModel()) {
         return
     }
     LaunchedEffect(b, resumed) { vm.run { activity.refresh(b, vm.clock) } }
+    val active = b.active
+    val forgot =
+        active != null && (b.stale(now) || active < today || now.time().hm() == "23:59")
+    var dismissed by remember(active) { mutableStateOf(false) }
     val req = activity.request
     if (req != null && req.first in listOf(ENTER, EXIT)) {
-        fun complete(method: String?) {
-            activity.request = null
-            if (method != null) vm.stamp(b, req.second, method, home)
+        val mismatch = (req.first == ENTER) != (active == null)
+        if (forgot && (mismatch || b.stale(now))) {
+            // Zuerst die Gehzeit klären, dann kann gestempelt werden. Nie still verwerfen.
+            LaunchedEffect(req) {
+                dismissed = false
+                activity.request = null
+            }
+        } else if (mismatch) {
+            LaunchedEffect(req) {
+                activity.request = null
+                vm.error =
+                    if (req.first == ENTER) "Bereits eingestempelt" else "Nicht eingestempelt"
+            }
+            return
+        } else {
+            fun complete(method: String?) {
+                activity.request = null
+                if (method != null) vm.stamp(b, req.second, method, home)
+            }
+            if (!b.rules(today).confirm) LaunchedEffect(req) { complete("Ohne") }
+            else Box(Modifier.safeDrawingPadding()) { Authenticate(activity, b, ::complete) }
+            return
         }
-        if ((req.first == ENTER) != (b.active == null))
-            LaunchedEffect(req) { activity.request = null }
-        else if (!b.rules(today).confirm) LaunchedEffect(req) { complete("Ohne") }
-        else Box(Modifier.safeDrawingPadding()) { Authenticate(activity, b, ::complete) }
-        return
     }
     if (activity.locked && b.options.lock) {
         Box(Modifier.safeDrawingPadding()) {
@@ -134,21 +154,39 @@ fun Root(activity: MainActivity, vm: Model = viewModel()) {
             activity.request = null
         }
     }
-    val active = b.active
-    var dismissed by remember(active) { mutableStateOf(false) }
-    if (
-        !dismissed &&
-            active != null &&
-            (active < today || now.time().hm() == "23:59") &&
-            editing == null
-    ) {
-        val proposal = b.result(active, now).finish
-        Confirm("Gehzeit vergessen? Vorschlag ${proposal?.hm()}", { dismissed = true }) {
-            editing = active
+    if (!dismissed && forgot && active != null && editing == null) {
+        val open = b.day(active).open
+        val proposal =
+            b.result(active, now).finish?.let {
+                // Nie in der Zukunft, sonst lehnt die Prüfung den Eintrag ab
+                if (it.isAfter(now.time())) now.time() else it
+            }
+        Confirm(
+            "Gehzeit vergessen? Vorschlag ${proposal?.hm()}",
+            { dismissed = true },
+            "Eingestempelt seit ${open?.start?.time()?.hm()}. Der Tag wird mit dieser Gehzeit abgeschlossen und zur Kontrolle geöffnet.",
+        ) {
             dismissed = true
+            if (open != null && proposal != null)
+                vm.run {
+                    val v = b.day(active)
+                    val next =
+                        b.edit(
+                            active,
+                            v.copy(
+                                pairs =
+                                    v.pairs.dropLast(1) +
+                                        open.copy(end = proposal.toString(), exitVia = "Manuell")
+                            ),
+                            now,
+                        )
+                    vm.repo.save(b, next)
+                    editing = active
+                }
         }
     }
     val titles = listOf("Heute", "Kalender", "Auswertung", "Einstellungen")
+    val density = androidx.compose.ui.platform.LocalDensity.current
     Scaffold(
         bottomBar = {
             Column {
@@ -168,21 +206,29 @@ fun Root(activity: MainActivity, vm: Model = viewModel()) {
                     }
                 if (editing == null)
                     Surface(tonalElevation = 4.dp) {
-                        Row(
-                            Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                        ) {
+                        // Beschriftung bleibt einzeilig und vollständig sichtbar, auch bei 200 % Schrift
+                        Row(Modifier.fillMaxWidth()) {
                             titles.forEachIndexed { i, title ->
                                 TextButton(
                                     onClick = { screen = i },
-                                    modifier = Modifier.heightIn(min = 56.dp),
+                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp),
+                                    contentPadding = PaddingValues(horizontal = 2.dp),
                                 ) {
+                                  CompositionLocalProvider(
+                                    androidx.compose.ui.platform.LocalDensity provides
+                                        androidx.compose.ui.unit.Density(density.density, 1f)
+                                  ) {
                                     Text(
                                         title,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        fontSize = 12.sp,
+                                        fontWeight = androidx.compose.ui.text.font.FontWeight.Medium,
                                         color =
                                             if (screen == i) MaterialTheme.colorScheme.primary
                                             else MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
+                                  }
                                 }
                             }
                         }

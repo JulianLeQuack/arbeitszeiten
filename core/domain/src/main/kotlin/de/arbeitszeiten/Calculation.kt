@@ -65,7 +65,7 @@ fun Book.result(d: LocalDate, now: String): ResultDay {
             if (r.holiday(d) || d.dayOfWeek == DayOfWeek.SUNDAY) add("Arbeit am Sonn-/Feiertag")
             if (day.open?.length(now)?.let { it > 960 } == true)
                 add("Ungültig · seit über 16 Std. offen")
-            if (!((day.pairs.last().end ?: now).time().isBefore(deadline)))
+            if (day.open != null && !now.time().isBefore(deadline))
                 add("${r.limit.hours()} erreicht")
             if (
                 r.coreFrom.isNotEmpty() &&
@@ -110,8 +110,31 @@ fun Book.result(d: LocalDate, now: String): ResultDay {
 fun dates(from: LocalDate, to: LocalDate) =
     generateSequence(from) { it.plusDays(1) }.takeWhile { it <= to }
 
+/** Der heutige Tag zählt erst, wenn er begonnen hat. Sonst würde das Tagessoll schon morgens fehlen. */
+fun Book.counts(d: LocalDate, now: String): Boolean {
+    if (d < now.time().toLocalDate()) return true
+    val v = day(d)
+    return v.pairs.isNotEmpty() ||
+        v.absence.isNotEmpty() ||
+        v.adjustment != 0 ||
+        v.breaks.isNotEmpty()
+}
+
 fun Book.balance(d: LocalDate, now: String) =
-    options.initial + dates(options.start.date(), d).sumOf { result(it, now).delta }
+    options.initial +
+        dates(options.start.date(), d).filter { counts(it, now) }.sumOf { result(it, now).delta }
+
+/** Vergangene Arbeitstage ohne Eintrag: zählen mit dem vollen Soll als Minus. */
+fun Book.empty(d: LocalDate, now: String): Boolean {
+    val v = day(d)
+    return d < now.time().toLocalDate() &&
+        d >= options.start.date() &&
+        rules(d).target(d) > 0 &&
+        v.pairs.isEmpty() &&
+        v.absence.isEmpty() &&
+        v.adjustment == 0 &&
+        v.breaks.isEmpty()
+}
 
 fun Rules.balanceWarning(balance: Int): String? {
     val boundary = if (balance >= 0) plus else -minus
