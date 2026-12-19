@@ -1,6 +1,6 @@
 [versions]
 agp = "9.5.3"
-kotlin = "2.4.21"
+kotlin = "2.5.0"
 hilt = "2.61"
 room = "2.8.5"
 [plugins]
