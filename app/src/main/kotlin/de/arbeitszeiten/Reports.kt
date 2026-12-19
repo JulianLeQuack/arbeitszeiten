@@ -33,7 +33,10 @@ fun Reports(b: Book, now: String) {
     val end = minOf(today, shift(1).minusDays(1))
     val rows =
         remember(b, now, start, end) {
-            dates(maxOf(start, b.options.start.date()), end).map { b.result(it, now) }.toList()
+            dates(maxOf(start, b.options.start.date()), end)
+                .filter { b.counts(it, now) }
+                .map { b.result(it, now) }
+                .toList()
         }
     val balances =
         remember(rows, b) {
@@ -137,6 +140,8 @@ fun Reports(b: Book, now: String) {
             )
             Text("Soll ${r.target.hours()} · Ist ${r.net.hours()} · ${r.delta.signed()}")
             if (day.adjustment != 0) Text("${day.adjustment.signed()} · ${day.reason}")
+            if (b.empty(r.date, now))
+                Text("Kein Eintrag · zählt mit vollem Soll als Minus", color = MaterialTheme.colorScheme.error)
             r.warnings.forEach { Text(it, color = MaterialTheme.colorScheme.error) }
         }
     }

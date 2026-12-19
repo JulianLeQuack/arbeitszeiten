@@ -79,7 +79,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
         receive(intent)
         setContent {
             val dark = isSystemInDarkTheme()
@@ -222,7 +221,16 @@ class ScanActivity : Activity() {
             try {
                 val b = app.repo.load() ?: return@launch
                 if (!b.options.quick || b.options.badges.none { it.matches(uid) }) return@launch
-                val next = b.stamp(clock, "Ausweis")
+                val next =
+                    try {
+                        b.stamp(clock, "Ausweis")
+                    } catch (e: IllegalStateException) {
+                        withContext(Dispatchers.Main) {
+                            Toast.makeText(app, e.message, Toast.LENGTH_LONG).show()
+                            startActivity(app.openApp(EDIT))
+                        }
+                        return@launch
+                    }
                 if (next == b) return@launch
                 app.repo.save(b, next)
                 withContext(Dispatchers.Main) {

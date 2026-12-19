@@ -11,6 +11,25 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
+private val codes =
+    mapOf(
+        "Leer" to "!",
+        "Urlaub" to "U",
+        "Gleittag" to "G",
+        "Krank" to "K",
+        "Kind krank" to "KK",
+        "Sonderurlaub" to "SU",
+        "Freistellung" to "FS",
+        "Feiertag" to "FT",
+        "Frei" to "·",
+        "Vor Ort" to "VO",
+        "Homeoffice" to "HO",
+        "Dienstreise" to "DR",
+        "Schulung" to "SC",
+    )
+
+private fun code(label: String) = codes[label].orEmpty()
+
 @Composable
 fun Choices(items: List<String>, selected: String, choose: (String) -> Unit) {
     Row(
@@ -31,7 +50,8 @@ private fun spanText(d: LocalDate, spans: List<Span>) =
 private fun parseSpans(d: LocalDate, input: String, old: List<Span>): List<Span> {
     if (input.isBlank()) return emptyList()
     return input.split(",").map { part ->
-        old.find { spanText(d, listOf(it)) == part.trim() }
+        val text = part.trim()
+        old.find { spanText(d, listOf(it)) == text }
             ?: run {
                 val times = part.trim().split("-")
                 require(times.size == 2 && times[1].isNotEmpty()) { "Beginn und Ende eingeben" }
@@ -42,7 +62,16 @@ private fun parseSpans(d: LocalDate, input: String, old: List<Span>): List<Span>
                     require(zoned.toLocalDateTime() == local) { "Uhrzeit existiert nicht" }
                     return zoned.toOffsetDateTime().toString()
                 }
-                Span(instant(times[0]), instant(times[1]))
+                val start = instant(times[0])
+                val end = instant(times[1])
+                // Bestätigungsart und Zone vorhandener Stempel bleiben erhalten
+                val same = old.find { it.start.time().hm() == start.time().hm() }
+                if (same == null) Span(start, end)
+                else
+                    same.copy(
+                        end = end,
+                        exitVia = if (same.end == null) "Manuell" else same.exitVia,
+                    )
             }
     }
 }
@@ -153,6 +182,7 @@ fun CalendarPage(
                         val v = b.day(d)
                         val label =
                             when {
+                                b.empty(d, now) -> "Leer"
                                 v.absence.isNotEmpty() -> v.absence
                                 v.pairs.isNotEmpty() -> v.location
                                 b.rules(d).holiday(d) -> "Feiertag"
@@ -162,6 +192,7 @@ fun CalendarPage(
                         val color =
                             when (label) {
                                 "Urlaub" -> green
+                                "Leer" -> MaterialTheme.colorScheme.error
                                 "Feiertag",
                                 "Frei" -> amber
                                 "" -> MaterialTheme.colorScheme.onSurface
@@ -175,12 +206,18 @@ fun CalendarPage(
                                 },
                             contentPadding = PaddingValues(0.dp),
                         ) {
-                            Text("$n\n${label.take(2)}", color = color)
+                            Text("$n\n${code(label)}", color = color)
                         }
                     }
                 }
             }
         }
+        Text(
+            "Zeichen: " +
+                listOf("Leer", "Urlaub", "Gleittag", "Krank", "Kind krank", "Sonderurlaub", "Freistellung", "Feiertag", "Frei", "Vor Ort", "Homeoffice", "Dienstreise", "Schulung")
+                    .joinToString(" · ") { "${code(it)} = $it" } +
+                ". „Leer“: Arbeitstag ohne Eintrag, zählt als Minus."
+        )
         val v = b.vacation(today, month.year)
         Text(
             "Anspruch ${v.allowance} · genommen ${v.used.daysText()} · geplant ${v.planned.daysText()} · Rest ${v.left.daysText()}"
@@ -218,7 +255,7 @@ fun CalendarPage(
         }
         if (error != "") Text(error)
         Text("Brückentage", style = MaterialTheme.typography.titleLarge)
-        remember(b, month.year) { b.bridges(month.year) }
+        remember(b, month.year) { b.bridges(month.year).filter { it.first >= today } }
             .forEach { (d, count) ->
                 TextButton(
                     onClick = {

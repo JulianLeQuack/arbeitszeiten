@@ -2,6 +2,7 @@ package de.arbeitszeiten
 
 import android.content.Intent
 import android.net.Uri
+import android.nfc.NfcAdapter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.material3.*
@@ -29,6 +30,16 @@ fun Cards(activity: MainActivity, options: Options, change: (Options) -> Unit) {
         }
     ) {
         Text(if (reading) "Abbrechen" else "Ausweis anlernen")
+    }
+    if (reading && NfcAdapter.getDefaultAdapter(activity)?.isEnabled != true) {
+        Text("NFC nicht verfügbar oder ausgeschaltet. Ausweise lassen sich so nicht anlernen.")
+        TextButton(
+            onClick = {
+                activity.startActivity(Intent(android.provider.Settings.ACTION_NFC_SETTINGS))
+            }
+        ) {
+            Text("NFC-Einstellungen")
+        }
     }
     if (reading) {
         Text(if (first == null) "Ausweis anhalten" else "Ausweis entfernen und erneut anhalten")
@@ -62,6 +73,7 @@ fun Setup(activity: MainActivity, vm: Model) {
     var remaining by remember { mutableStateOf("30") }
     var options by remember { mutableStateOf(Options(LocalDate.now(vm.clock).toString())) }
     var rules by remember { mutableStateOf(Rules()) }
+    androidx.activity.compose.BackHandler(enabled = step > 1) { step-- }
     Page("Einrichtung · $step/4") {
         when (step) {
             1 -> {
@@ -80,6 +92,9 @@ fun Setup(activity: MainActivity, vm: Model) {
                 Field("Startdatum · TT.MM.JJJJ", start) { start = it }
                 Field("Anfangssaldo (± Min.)", initial) { initial = it }
                 Field("Resturlaub", remaining) { remaining = it }
+                Text(
+                    "Jeder Arbeitstag ab dem Startdatum ohne Eintrag zählt mit dem vollen Tagessoll als Minus. Bei einem Startdatum in der Vergangenheit bitte Anfangssaldo oder Einträge anpassen."
+                )
             }
             3 -> {
                 Toggle("Stempeln bestätigen", rules.confirm) { rules = rules.copy(confirm = it) }
@@ -175,6 +190,7 @@ fun Transfers(vm: Model, b: Book?) {
     ) {
         Text("Sicherung wiederherstellen")
     }
+    if (status != "") Text(status, color = androidx.compose.material3.MaterialTheme.colorScheme.primary)
     if (b != null) {
         OutlinedButton(
             onClick = {
@@ -203,7 +219,6 @@ fun Transfers(vm: Model, b: Book?) {
             Text("Anzahl übernehmen")
         }
     }
-    if (status != "") Text(status)
 }
 
 private val labels =
@@ -361,10 +376,12 @@ fun Preferences(activity: MainActivity, vm: Model, b: Book, today: LocalDate) {
             vm.run {
                 vm.repo.save(
                     b,
+                    // Gültige Tarifversion ändern statt jedes Mal eine neue anzulegen
                     b.copy(
                         versions =
                             b.versions +
-                                (today.toString() to b.rules(today).copy(confirm = confirm))
+                                (b.versions.keys.filter { it <= today.toString() }.max() to
+                                    b.rules(today).copy(confirm = confirm))
                     ),
                 )
             }
