@@ -13,7 +13,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -25,6 +25,10 @@ jobs:
             test -s "$file" || exit 1
           done
           bash -n scripts/check.sh
+      - name: Use JDK 21
+        run: |
+          echo "JAVA_HOME=$JAVA_HOME_21_X64" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_21_X64/bin" >> "$GITHUB_PATH"
       - name: Verify acceptance plan and run project checks
         # Only the original template has no application to test.
         if: github.repository_id != '1502024588'
@@ -34,3 +38,22 @@ jobs:
             exit 1
           fi
           bash scripts/check.sh
+      - name: Report failed tests and lint errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import pathlib
+          import xml.etree.ElementTree as ET
+
+          def report(message):
+              print("::error::" + message[:1000].replace("%", "%25").replace("\n", "%0A").replace("\r", "%0D"))
+
+          for path in pathlib.Path(".").glob("**/build/test-results/*/TEST-*.xml"):
+              for case in ET.parse(path).iter("testcase"):
+                  for failure in case.findall("failure"):
+                      report(case.get("name") + " — " + failure.get("message", "") + "\n" + (failure.text or ""))
+          for path in pathlib.Path(".").glob("**/build/reports/lint-results-*.xml"):
+              for issue in ET.parse(path).iter("issue"):
+                  if issue.get("severity") in ("Fatal", "Error"):
+                      report(issue.get("id") + " — " + issue.get("message"))
+          PY

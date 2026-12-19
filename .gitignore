@@ -4,3 +4,10 @@
 *.pem
 *.key
 .DS_Store
+.gradle/
+.kotlin/
+**/build/
+local.properties
+*.jks
+*.keystore
+.idea/
